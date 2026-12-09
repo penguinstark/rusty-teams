@@ -1,5 +1,9 @@
 use super::*;
 
+/// Only the newest summary feeds the live report. Keep a short history so a long call does not
+/// grow one entry per second for hours.
+const PER_SECOND_HISTORY: usize = 4;
+
 #[derive(Default)]
 pub(super) struct Recording {
     pub(super) samples: Vec<i16>,
@@ -322,6 +326,13 @@ pub(super) fn sync_software_audio(
     crate::noise_stage::apply_for_outgoing(mic_settings, software_audio.is_none());
 }
 
+fn push_second_summary(history: &mut Vec<(f32, f32)>, summary: (f32, f32)) {
+    if history.len() == PER_SECOND_HISTORY {
+        history.remove(0);
+    }
+    history.push(summary);
+}
+
 pub(super) async fn record_track(
     track: RtcAudioTrack,
     recording: Arc<Mutex<Recording>>,
@@ -335,7 +346,25 @@ pub(super) async fn record_track(
         if recording.current_second.len() >= SAMPLE_RATE as usize {
             let second: Vec<i16> = std::mem::take(&mut recording.current_second);
             let summary = (rms(&second), tone_ratio(&second, tone_hz));
-            recording.per_second.push(summary);
+            push_second_summary(&mut recording.per_second, summary);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn per_second_summary_history_stays_bounded_and_keeps_the_newest() {
+        let mut history = Vec::new();
+        for second in 0..(PER_SECOND_HISTORY * 3) {
+            push_second_summary(&mut history, (second as f32, 0.0));
+        }
+        assert_eq!(history.len(), PER_SECOND_HISTORY);
+        assert_eq!(
+            history.last().map(|summary| summary.0),
+            Some((PER_SECOND_HISTORY * 3 - 1) as f32)
+        );
     }
 }
