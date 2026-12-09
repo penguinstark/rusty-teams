@@ -3,6 +3,9 @@ use super::*;
 /// Only the newest summary feeds the live report. Keep a short history so a long call does not
 /// grow one entry per second for hours.
 const PER_SECOND_HISTORY: usize = 4;
+/// A touched active device can ask for recovery every poll on macOS. Reinitializing audio that
+/// often burns CPU; one recovery per device in this window still heals a dead endpoint.
+const DEVICE_RECOVERY_GAP: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub(super) struct Recording {
@@ -55,6 +58,16 @@ pub(super) fn record_audio_devices(
     );
 }
 
+fn recovery_due(
+    recovery_at: &std::collections::HashMap<String, Instant>,
+    key: &str,
+    now: Instant,
+) -> bool {
+    recovery_at
+        .get(key)
+        .is_none_or(|last| now.saturating_duration_since(*last) >= DEVICE_RECOVERY_GAP)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn follow_device_change(
     flow: Flow,
@@ -62,6 +75,8 @@ pub(super) fn follow_device_change(
     choice: &DeviceChoice,
     applied: &mut Option<AppliedDevice>,
     touched_ids: &[String],
+    recovery_at: &mut std::collections::HashMap<String, Instant>,
+    now: Instant,
     select: impl Fn(u16) -> bool,
     timeline: &Timeline,
     control: &CallControl,
@@ -88,6 +103,11 @@ pub(super) fn follow_device_change(
                 else {
                     return false;
                 };
+                let recovery_key = format!("{flow:?}:{}", active.key);
+                if !recovery_due(recovery_at, &recovery_key, now) {
+                    return false;
+                }
+                recovery_at.insert(recovery_key, now);
                 (still_present.index, false, true)
             }
             Reselect::Select(index) => (index, false, false),
@@ -354,6 +374,25 @@ pub(super) async fn record_track(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_recovery_is_rate_limited_per_device() {
+        let now = Instant::now();
+        let mut recovery_at = std::collections::HashMap::new();
+        assert!(recovery_due(&recovery_at, "Render:headset", now));
+        recovery_at.insert("Render:headset".to_owned(), now);
+        assert!(!recovery_due(
+            &recovery_at,
+            "Render:headset",
+            now + DEVICE_RECOVERY_GAP - Duration::from_millis(1)
+        ));
+        assert!(recovery_due(
+            &recovery_at,
+            "Render:headset",
+            now + DEVICE_RECOVERY_GAP
+        ));
+        assert!(recovery_due(&recovery_at, "Capture:headset", now));
+    }
 
     #[test]
     fn per_second_summary_history_stays_bounded_and_keeps_the_newest() {
