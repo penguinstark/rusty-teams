@@ -44,9 +44,13 @@ impl Default for JoinOptions {
 impl JoinOptions {
     pub fn to_meta(&self) -> String {
         format!(
-            "camera={}\nmic={}",
+            "camera={}\nmic={}\naudio={}",
             u8::from(self.camera_on),
-            u8::from(self.mic_on)
+            u8::from(self.mic_on),
+            match self.audio {
+                AudioChoice::Computer => "computer",
+                AudioChoice::NoAudio => "none",
+            }
         )
     }
 
@@ -56,6 +60,12 @@ impl JoinOptions {
             match key {
                 "camera" => options.camera_on = value == "1",
                 "mic" => options.mic_on = value == "1",
+                "audio" => {
+                    options.audio = match value {
+                        "none" => AudioChoice::NoAudio,
+                        _ => AudioChoice::Computer,
+                    }
+                }
                 _ => {}
             }
         }
@@ -81,6 +91,16 @@ pub fn load_join_options(store: &store::Store) -> JoinOptions {
         .flatten()
         .map(|text| JoinOptions::from_meta(&text))
         .unwrap_or_default()
+}
+
+impl AppState {
+    /// Updates the default pre-join choices. The pre-join view edits a copy; Settings edits the
+    /// stored default directly.
+    pub fn set_join_options(&mut self, options: JoinOptions, cx: &mut Context<Self>) {
+        let _ = self.store.set_meta(OPTIONS_META_KEY, &options.to_meta());
+        self.join_options = options;
+        cx.notify();
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,6 +214,21 @@ mod tests {
     fn empty_or_garbage_text_gives_the_defaults() {
         assert_eq!(JoinOptions::from_meta(""), JoinOptions::default());
         assert_eq!(JoinOptions::from_meta("junk\nmic"), JoinOptions::default());
+    }
+
+    #[test]
+    fn old_meta_without_audio_keeps_the_computer_audio_default() {
+        let options = JoinOptions::from_meta("camera=1\nmic=1");
+        assert_eq!(options.audio, AudioChoice::Computer);
+    }
+
+    #[test]
+    fn the_audio_choice_survives_a_round_trip_through_the_store_text() {
+        let options = JoinOptions {
+            audio: AudioChoice::NoAudio,
+            ..JoinOptions::default()
+        };
+        assert_eq!(JoinOptions::from_meta(&options.to_meta()), options);
     }
 
     #[test]

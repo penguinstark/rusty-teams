@@ -281,6 +281,16 @@ settings:
     markdown_detail: "Verwenden Sie Mark-down, um Struktur und Darstellung von Nachrichten festzulegen. Die Formatierung gilt nach dem Senden. Ist diese Option aktiv, ist das Formatierungsmenü ausgeblendet."
   calls:
     ringtones: Klingeltöne
+    ringtones_caption: KLINGELTÖNE
+    join_defaults: STANDARD FÜR ANRUFE
+    start_muted: Anrufe mit stummgeschaltetem Mikrofon starten
+    start_muted_detail: Das Mikrofon ist im Vorab-Bildschirm und bei künftigen Anrufen aus
+    start_camera_off: Anrufe mit ausgeschalteter Kamera starten
+    start_camera_off_detail: Die Kamera ist im Vorab-Bildschirm und bei künftigen Anrufen aus
+    join_audio: Mit Audio beitreten
+    join_audio_detail: Computeraudio verwendet die ausgewählten Lautsprecher und das Mikrofon
+    audio_computer: Computeraudio
+    audio_none: Kein Audio verwenden
 rail:
   activity: Aktivität
   chat: Chat

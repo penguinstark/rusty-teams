@@ -281,6 +281,16 @@ settings:
     markdown_detail: "Use mark-down language to define the structure and appearance of messages. Your formatting will take effect once you send your message. When this is on, the formatting options menu won't be visible."
   calls:
     ringtones: Ringtones
+    ringtones_caption: RINGTONES
+    join_defaults: JOIN DEFAULTS
+    start_muted: Start calls with mic off
+    start_muted_detail: The microphone starts off in the pre-join screen and in future calls
+    start_camera_off: Start calls with camera off
+    start_camera_off_detail: The camera starts off in the pre-join screen and in future calls
+    join_audio: Join with audio
+    join_audio_detail: Computer audio uses the selected speakers and microphone
+    audio_computer: Computer audio
+    audio_none: Don't use audio
 rail:
   activity: Activity
   chat: Chat

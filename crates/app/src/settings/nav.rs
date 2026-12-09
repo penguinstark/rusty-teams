@@ -96,7 +96,12 @@ fn search_terms(section: SettingsSection) -> Vec<String> {
             tr("settings.chats.enter_to"),
             tr("settings.chats.markdown"),
         ],
-        SettingsSection::Calls => vec![tr("settings.calls.ringtones")],
+        SettingsSection::Calls => vec![
+            tr("settings.calls.start_muted"),
+            tr("settings.calls.start_camera_off"),
+            tr("settings.calls.join_audio"),
+            tr("settings.calls.ringtones"),
+        ],
         SettingsSection::Calendar => CALENDAR_VIEW_TERMS.iter().map(|key| tr(key)).collect(),
         SettingsSection::CalendarAccounts => {
             CALENDAR_ACCOUNTS_TERMS.iter().map(|key| tr(key)).collect()
