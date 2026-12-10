@@ -16,6 +16,9 @@ use crate::backend::{BackendEvent, ConnectionState, Engine, LiveState};
 use crate::browser_sign_in::BrowserSignInState;
 use crate::call::{ActiveCall, CallLauncher, CallMedia, MissedCall, Rings};
 use crate::card_state::{CardState, TaskDialogState};
+use crate::chat_settings_actions::{
+    previews_for_density, store_message_previews_manual, stored_message_previews_manual,
+};
 use crate::data::{self, Directory, PresenceKind};
 use crate::forward_selection::ForwardSelection;
 use crate::image_view_gallery::ViewerRequest;
@@ -649,6 +652,12 @@ impl AppState {
         let Some(engine_or_demo) = self.chat_action_engine(cx) else {
             return;
         };
+        let previous_manual = stored_message_previews_manual(&self.store);
+        if section == ChatSection::MessagePreviews {
+            let manual =
+                enabled != previews_for_density(self.account_chat_settings().message_density);
+            let _ = store_message_previews_manual(&self.store, manual);
+        }
         let mut updated = self.directory.section_settings;
         updated.set(section, enabled);
         self.apply_section_settings(updated, cx);
@@ -659,9 +668,10 @@ impl AppState {
         self.run_chat_action(
             "Chat list setting",
             async move { engine.set_section_enabled(section, enabled).await },
-            |state, cx| {
+            move |state, cx| {
                 let stored = teams_core::stored_section_settings(&state.store);
                 state.apply_section_settings(stored, cx);
+                let _ = store_message_previews_manual(&state.store, previous_manual);
             },
             |_, _| {},
             cx,
@@ -688,7 +698,11 @@ impl AppState {
         );
     }
 
-    fn apply_section_settings(&mut self, settings: ChatSectionSettings, cx: &mut Context<Self>) {
+    pub(crate) fn apply_section_settings(
+        &mut self,
+        settings: ChatSectionSettings,
+        cx: &mut Context<Self>,
+    ) {
         self.directory.section_settings = settings;
         cx.emit(AppEvent::Sidebar);
         cx.notify();

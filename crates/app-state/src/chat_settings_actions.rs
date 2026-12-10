@@ -1,8 +1,8 @@
 use gpui_kit::Context;
 use store::Store;
 use teams_core::{
-    ChatAccountSettings, ChatNotificationMode, ChatSettingChange, ChatSettingsDocument,
-    DesktopNotifications,
+    ChatAccountSettings, ChatNotificationMode, ChatSection, ChatSettingChange,
+    ChatSettingsDocument, DesktopNotifications, MessageDensity, store_section_settings,
 };
 
 use crate::app_state::{AppEvent, AppState};
@@ -11,6 +11,31 @@ use crate::runtime;
 
 const META_MARKDOWN_MODE: &str = "compose.markdown_mode";
 const META_ACTIONS_ON_RIGHT_CLICK: &str = "chat.message_actions_on_right_click";
+const META_MESSAGE_PREVIEWS_MANUAL: &str = "chat_list_message_previews_manual";
+
+pub(crate) fn stored_message_previews_manual(store: &Store) -> bool {
+    store
+        .meta(META_MESSAGE_PREVIEWS_MANUAL)
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some("true")
+}
+
+pub(crate) fn store_message_previews_manual(store: &Store, manual: bool) -> store::Result<()> {
+    store.set_meta(
+        META_MESSAGE_PREVIEWS_MANUAL,
+        if manual { "true" } else { "false" },
+    )
+}
+
+pub(crate) fn previews_for_density(density: MessageDensity) -> bool {
+    density == MessageDensity::Comfy
+}
+
+fn manual_preview_override(density: MessageDensity, enabled: bool) -> bool {
+    enabled != previews_for_density(density)
+}
 
 pub fn stored_markdown_mode(store: &Store) -> bool {
     store.meta(META_MARKDOWN_MODE).ok().flatten().as_deref() == Some("true")
@@ -64,16 +89,35 @@ impl AppState {
             return;
         };
         let previous = self.chat_settings.clone();
+        let previous_sections = self.directory.section_settings;
         let mut updated = previous.clone();
         updated.apply(change);
         self.apply_chat_settings(updated, cx);
+        let preview_default = match change {
+            ChatSettingChange::MessageDensity(density)
+                if !stored_message_previews_manual(&self.store) =>
+            {
+                Some(previews_for_density(density))
+            }
+            _ => None,
+        };
+        if let Some(enabled) = preview_default {
+            let mut sections = previous_sections;
+            sections.set(ChatSection::MessagePreviews, enabled);
+            self.apply_section_settings(sections, cx);
+            let _ = store_section_settings(&self.store, &sections);
+        }
         let Some(engine) = engine_or_demo else {
             return;
         };
         self.run_chat_action(
             "Setting",
             async move { engine.save_chat_setting(change).await.map(|_| ()) },
-            move |state, cx| state.apply_chat_settings(previous, cx),
+            move |state, cx| {
+                state.apply_chat_settings(previous, cx);
+                state.apply_section_settings(previous_sections, cx);
+                let _ = store_section_settings(&state.store, &previous_sections);
+            },
             |_, _| {},
             cx,
         );
@@ -178,6 +222,20 @@ mod tests {
         assert!(!stored_actions_on_right_click(&store));
         store.set_meta(META_ACTIONS_ON_RIGHT_CLICK, "true").unwrap();
         assert!(stored_actions_on_right_click(&store));
+    }
+
+    #[test]
+    fn message_previews_follow_density_unless_the_user_overrode_them() {
+        assert!(previews_for_density(MessageDensity::Comfy));
+        assert!(!previews_for_density(MessageDensity::Compact));
+        assert!(!manual_preview_override(MessageDensity::Comfy, true));
+        assert!(manual_preview_override(MessageDensity::Comfy, false));
+        assert!(!manual_preview_override(MessageDensity::Compact, false));
+        assert!(manual_preview_override(MessageDensity::Compact, true));
+        let store = Store::open_in_memory().unwrap();
+        assert!(!stored_message_previews_manual(&store));
+        store_message_previews_manual(&store, true).unwrap();
+        assert!(stored_message_previews_manual(&store));
     }
 
     #[test]
