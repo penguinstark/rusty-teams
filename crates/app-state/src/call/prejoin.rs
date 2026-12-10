@@ -15,15 +15,6 @@ pub enum AudioChoice {
     NoAudio,
 }
 
-impl AudioChoice {
-    pub fn label(self) -> &'static str {
-        match self {
-            AudioChoice::Computer => "Computer audio",
-            AudioChoice::NoAudio => "Don't use audio",
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JoinOptions {
     pub camera_on: bool,

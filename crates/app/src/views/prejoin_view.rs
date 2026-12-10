@@ -38,6 +38,7 @@ pub struct PrejoinView {
     demo: bool,
     preview: CameraPreview,
     options: JoinOptions,
+    options_dirty: bool,
     cameras: Vec<DeviceEntry>,
     devices: DeviceLists,
     camera: DeviceChoice,
@@ -98,6 +99,7 @@ impl PrejoinView {
         let subscription = cx.observe(&app, |view, _, cx| {
             view.sync_background(cx);
             view.sync_quality(cx);
+            view.sync_options(cx);
         });
         let release = cx.on_release(|view, cx| view.preview.stop(cx));
         let (preview, mut updates) = CameraPreview::new();
@@ -114,6 +116,7 @@ impl PrejoinView {
             demo,
             preview,
             options,
+            options_dirty: false,
             cameras: camera_entries(&[]),
             devices: if demo {
                 demo_devices()
@@ -230,6 +233,24 @@ impl PrejoinView {
         cx.notify();
     }
 
+    fn sync_options(&mut self, cx: &mut Context<Self>) {
+        if self.options_dirty {
+            return;
+        }
+        let state = self.app.read(cx);
+        let mut options = state.join_options.clone();
+        options.camera_on = options.camera_on && !state.mode.read_only;
+        if options != self.options {
+            self.options = options;
+            if self.options.camera_on {
+                self.restart_preview(cx);
+            } else {
+                self.preview.stop(cx);
+            }
+            cx.notify();
+        }
+    }
+
     fn sync_quality(&mut self, cx: &mut Context<Self>) {
         let quality = self.app.read(cx).call_video_quality;
         if quality == self.applied_quality {
@@ -241,6 +262,7 @@ impl PrejoinView {
     }
 
     fn toggle_camera(&mut self, cx: &mut Context<Self>) {
+        self.options_dirty = true;
         self.options.camera_on = !self.options.camera_on;
         if self.options.camera_on {
             self.restart_preview(cx);
@@ -251,11 +273,13 @@ impl PrejoinView {
     }
 
     fn toggle_mic(&mut self, cx: &mut Context<Self>) {
+        self.options_dirty = true;
         self.options.mic_on = !self.options.mic_on;
         cx.notify();
     }
 
     fn set_audio(&mut self, audio: AudioChoice, cx: &mut Context<Self>) {
+        self.options_dirty = true;
         self.options.audio = audio;
         cx.notify();
     }
@@ -473,8 +497,15 @@ impl PrejoinView {
             .cursor_pointer()
             .text_size(px(13.))
             .text_color(theme::text())
-            .child(choice.label())
+            .child(audio_label(choice))
             .on_click(move |_, _, cx| view.update(cx, |view, cx| view.set_audio(choice, cx)))
+    }
+}
+
+fn audio_label(choice: AudioChoice) -> SharedString {
+    match choice {
+        AudioChoice::Computer => tr("settings.calls.audio_computer").into(),
+        AudioChoice::NoAudio => tr("settings.calls.audio_none").into(),
     }
 }
 
