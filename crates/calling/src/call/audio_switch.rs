@@ -58,6 +58,10 @@ pub(super) fn record_audio_devices(
     );
 }
 
+fn recovery_key(flow: Flow, device: &str) -> String {
+    format!("{flow:?}:{}", device.to_ascii_lowercase())
+}
+
 fn recovery_due(
     recovery_at: &std::collections::HashMap<String, Instant>,
     key: &str,
@@ -82,7 +86,7 @@ pub(super) fn follow_device_change(
     control: &CallControl,
 ) -> bool {
     let system_default = devices::system_default_id(flow);
-    let (index, fell_back, recovery) =
+    let (index, fell_back, recovery, note_recovery) =
         match devices::reselect(applied.as_ref(), current, choice, system_default.as_deref()) {
             Reselect::Keep => {
                 // On Windows, a Bluetooth headset profile switch or brief disconnect+reconnect
@@ -103,17 +107,21 @@ pub(super) fn follow_device_change(
                 else {
                     return false;
                 };
-                let recovery_key = format!("{flow:?}:{}", active.key);
-                if !recovery_due(recovery_at, &recovery_key, now) {
+                let key = recovery_key(flow, &active.key);
+                if !recovery_due(recovery_at, &key, now) {
                     return false;
                 }
-                recovery_at.insert(recovery_key, now);
-                (still_present.index, false, true)
+                (still_present.index, false, true, Some(key))
             }
-            Reselect::Select(index) => (index, false, false),
-            Reselect::FallBack(index) => (index, true, false),
+            Reselect::Select(index) => (index, false, false, None),
+            Reselect::FallBack(index) => (index, true, false, None),
         };
     let selected = select(index);
+    if selected {
+        if let Some(key) = note_recovery {
+            recovery_at.insert(key, now);
+        }
+    }
     timeline.record(
         if recovery {
             "device recovery"
@@ -379,19 +387,21 @@ mod tests {
     fn device_recovery_is_rate_limited_per_device() {
         let now = Instant::now();
         let mut recovery_at = std::collections::HashMap::new();
-        assert!(recovery_due(&recovery_at, "Render:headset", now));
-        recovery_at.insert("Render:headset".to_owned(), now);
+        let key = recovery_key(Flow::Render, "HeadSet");
+        assert_eq!(key, "Render:headset");
+        assert!(recovery_due(&recovery_at, &key, now));
+        recovery_at.insert(key.clone(), now);
         assert!(!recovery_due(
             &recovery_at,
-            "Render:headset",
+            &key,
             now + DEVICE_RECOVERY_GAP - Duration::from_millis(1)
         ));
+        assert!(recovery_due(&recovery_at, &key, now + DEVICE_RECOVERY_GAP));
         assert!(recovery_due(
             &recovery_at,
-            "Render:headset",
-            now + DEVICE_RECOVERY_GAP
+            &recovery_key(Flow::Capture, "headset"),
+            now
         ));
-        assert!(recovery_due(&recovery_at, "Capture:headset", now));
     }
 
     #[test]

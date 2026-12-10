@@ -308,6 +308,7 @@ pub(super) async fn on_device_settle(
     if let Some(touched_ids) = s.device_debounce.take_due_devices(Instant::now()) {
         let previous = std::mem::replace(&mut s.device_lists, devices::list_devices(&s.factory));
         control.send(CallUpdate::Devices(s.device_lists.clone()));
+        let now = Instant::now();
         if live.audio.as_ref().is_some_and(AudioSetup::uses_devices) {
             let input_changed = follow_device_change(
                 Flow::Capture,
@@ -316,7 +317,7 @@ pub(super) async fn on_device_settle(
                 &mut s.applied_input,
                 &touched_ids,
                 &mut s.device_recovery_at,
-                Instant::now(),
+                now,
                 |index| devices::select_input_index(&s.factory, index),
                 timeline,
                 control,
@@ -328,7 +329,7 @@ pub(super) async fn on_device_settle(
                 &mut s.applied_output,
                 &touched_ids,
                 &mut s.device_recovery_at,
-                Instant::now(),
+                now,
                 |index| devices::select_output_index(&s.factory, index),
                 timeline,
                 control,
