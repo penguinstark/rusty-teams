@@ -1,9 +1,11 @@
 #[cfg(any(windows, test))]
 mod cdp_failure;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod dialog;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod embed;
+#[cfg(target_os = "macos")]
+mod embed_macos;
 #[cfg(windows)]
 mod fanout;
 mod geometry;
@@ -11,25 +13,31 @@ mod geometry;
 mod host;
 #[cfg(windows)]
 mod host_dialog;
+#[cfg(target_os = "macos")]
+mod host_macos;
 #[cfg(windows)]
 mod main_embed;
 #[cfg(any(windows, test))]
 mod park;
 #[cfg(any(windows, test))]
 mod sleep;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod transport;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub use dialog::{DialogEvent, DialogHandle, DialogMode, DialogSpec, NEW_WINDOW_KIND};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub use embed::{EmbedEvent, EmbedSpec};
+#[cfg(target_os = "macos")]
+pub use embed_macos::{EmbedHost, MainEmbed};
 pub use geometry::{EmbedBounds, local_cutouts};
 #[cfg(windows)]
 pub use host::{HostConfig, start};
+#[cfg(target_os = "macos")]
+pub use host_macos::{HostConfig, clear_default_website_data, start};
 #[cfg(windows)]
 pub use main_embed::{EmbedHost, MainEmbed};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub use transport::{HostState, WebViewTransport};
 
 #[cfg(windows)]
